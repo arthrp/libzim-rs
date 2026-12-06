@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::zimheader::{HEADER_SIZE, ZIM_MAGIC_NUMBER};
 use std::io::Cursor;
