@@ -17,7 +17,7 @@ jobs:
           git remote add origin "$REPO_URL"
           git fetch --depth=1 --no-tags origin "$REF"
           git checkout -q --detach FETCH_HEAD
-          echo "Checkout is done!"
+          echo "Checkout finished"
       - name: Build libzim-rs
         run: |
           cargo build --verbose --manifest-path libzim-rs/Cargo.toml
