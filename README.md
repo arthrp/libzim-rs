@@ -2,6 +2,10 @@
 
 This is a monorepo with libzim-rs and related tools. READMEs for the individual tools can be found in their respective root directories.
 
+Tools:
+* [ziminfo](ziminfo) - prints summary information and metadata from a zim file
+* [zimlocalsrv](zimlocalsrv) - local web server to browse a zim file in your web browser
+
 libzim-rs is a Rust library to parse (and later create) [zim](https://wiki.openzim.org/wiki/ZIM_file_format) files.
 
 ## Motivation
@@ -28,7 +32,8 @@ Compared to the reference [libzim](https://github.com/openzim/libzim) (ZIM 6.3):
 - [x] Cluster compression (`None`, `Zstd`) - legacy ones (zip, etc) not planned to support
 - [x] Checksum verification and integrity checks
 - [ ] Fulltext search (Xapian) and title-based suggestions
-- [ ] Entry lookup by path/title and ordered iteration (path/title/efficient)
+- [x] Entry lookup by path, redirect resolution, and main page access
+- [ ] Entry lookup by title and ordered iteration (path/title/efficient)
 - [ ] Random entry, illustrations/favicon access
 - [ ] Split ZIM (multipart) and embedded ZIM (fd + offset) reading
 - [ ] ZIM file creation/writing

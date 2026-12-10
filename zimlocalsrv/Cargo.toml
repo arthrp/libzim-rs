@@ -1,0 +1,14 @@
+[package]
+name = "zimlocalsrv"
+version = "0.1.0"
+edition = "2024"
+authors = ["arthrp"]
+license = "GPL-3.0-only"
+description = "Local web server to browse a zim file in your web browser"
+keywords = ["zim", "kiwix", "offline", "server"]
+homepage = "https://github.com/arthrp/libzim-rs"
+repository = "https://github.com/arthrp/libzim-rs"
+
+[dependencies]
+libzim-rs = { path = "../libzim-rs", version = "0.1.0" }
+tiny_http = "0.12.0"

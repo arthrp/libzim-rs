@@ -455,6 +455,44 @@ impl ZimFile {
         Some(&self.mime_types[mime_type_index as usize])
     }
 
+    /// Index of the entry at `{namespace}/{path}`, without following redirects.
+    ///
+    /// This is a binary search, so it relies on the dirents being sorted by
+    /// `{namespace}/{path}` (see [`IntegrityCheck::DirentOrder`]).
+    pub fn find_entry_index(&self, namespace: char, path: &str) -> Option<usize> {
+        self.dirents
+            .binary_search_by(|d| (d.namespace, d.url.as_str()).cmp(&(namespace, path)))
+            .ok()
+    }
+
+    /// Follow redirects from entry `idx` to the first entry that is not a
+    /// redirect, and return its index.
+    ///
+    /// Returns `None` if an index is out of range or the chain is too long,
+    /// which also catches redirect loops.
+    pub fn resolve_redirects(&self, mut idx: usize) -> Option<usize> {
+        let mut watchdog = 50;
+        loop {
+            let DirentData::Redirect { redirect_index } = self.dirents.get(idx)?.data else {
+                return Some(idx);
+            };
+            if watchdog == 0 {
+                return None;
+            }
+            watchdog -= 1;
+            idx = redirect_index as usize;
+        }
+    }
+
+    /// Index of the archive's main entry, with redirects resolved. Returns
+    /// `None` if the archive has no main page.
+    pub fn main_entry_index(&self) -> Option<usize> {
+        match self.header.main_page {
+            u32::MAX => None,
+            idx => self.resolve_redirects(idx as usize),
+        }
+    }
+
     pub fn cached_cluster_count(&self) -> usize {
         self.cluster_store.lock().map(|s| s.cache.len()).unwrap_or(0)
     }
@@ -482,24 +520,10 @@ impl ZimFile {
     }
 
     fn find_metadata_dirent(&self, name: &str) -> Option<&Dirent> {
-        let mut idx = self.dirents.iter().position(|d| d.namespace == 'M' && d.url == name)?;
-
-        let mut watchdog = 50;
-        loop {
-            let dirent = &self.dirents[idx];
-            if let DirentData::Redirect { redirect_index } = dirent.data {
-                if watchdog == 0 {
-                    return None;
-                }
-                watchdog -= 1;
-                idx = redirect_index as usize;
-                if idx >= self.dirents.len() {
-                    return None;
-                }
-            } else {
-                return Some(dirent);
-            }
-        }
+        // A linear scan, unlike find_entry_index, so it doesn't depend on dirent order.
+        let idx = self.dirents.iter().position(|d| d.namespace == 'M' && d.url == name)?;
+        let idx = self.resolve_redirects(idx)?;
+        Some(&self.dirents[idx])
     }
 }
 

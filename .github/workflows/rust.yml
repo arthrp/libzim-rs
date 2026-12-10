@@ -22,6 +22,8 @@ jobs:
       run: cargo fmt --manifest-path libzim-rs/Cargo.toml --check
     - name: Check formatting ziminfo
       run: cargo fmt --manifest-path ziminfo/Cargo.toml --check
+    - name: Check formatting zimlocalsrv
+      run: cargo fmt --manifest-path zimlocalsrv/Cargo.toml --check
 
   build:
 
@@ -37,3 +39,7 @@ jobs:
       run: cargo build --verbose --manifest-path ziminfo/Cargo.toml
     - name: Test ziminfo
       run: cargo test --verbose --manifest-path ziminfo/Cargo.toml
+    - name: Build zimlocalsrv
+      run: cargo build --verbose --manifest-path zimlocalsrv/Cargo.toml
+    - name: Test zimlocalsrv
+      run: cargo test --verbose --manifest-path zimlocalsrv/Cargo.toml

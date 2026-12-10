@@ -1,4 +1,5 @@
 use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 
 mod cache;
@@ -9,9 +10,10 @@ mod zimfile;
 mod zimheader;
 
 pub use cluster::{Cluster, Compression};
+pub use dirent::{Dirent, DirentData};
+pub use integrity_check::IntegrityCheck;
 pub use zimfile::*;
-
-use crate::integrity_check::IntegrityCheck;
+pub use zimheader::ZimHeader;
 
 pub fn parse_zim(file_path: &str) -> Result<ZimFile, String> {
     let p = Path::new(file_path);
@@ -20,7 +22,9 @@ pub fn parse_zim(file_path: &str) -> Result<ZimFile, String> {
     }
 
     let fr = File::open(p).map_err(|e| e.to_string())?;
-    let z = ZimFile::parse_bytes(fr)?;
+    // Dirent strings are read byte by byte, so an unbuffered file would cost
+    // one syscall per byte.
+    let z = ZimFile::parse_bytes(BufReader::new(fr))?;
     Ok(z)
 }
 

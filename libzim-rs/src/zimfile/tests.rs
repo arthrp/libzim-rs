@@ -937,3 +937,119 @@ fn test_dirent_long_path_and_pseudo_title() {
     dirent.title.clear();
     assert_eq!(dirent.pseudo_title(), "C/foo");
 }
+
+/// Append a redirect dirent at the end of `data` and return its offset.
+fn push_redirect_dirent(data: &mut Vec<u8>, ns: u8, url: &str, target: u32) -> u64 {
+    let offset = data.len() as u64;
+    data.extend_from_slice(&crate::dirent::REDIRECT_MIME_TYPE.to_le_bytes());
+    data.push(0); // parameter length
+    data.push(ns);
+    data.extend_from_slice(&0u32.to_le_bytes()); // revision
+    data.extend_from_slice(&target.to_le_bytes());
+    data.extend_from_slice(url.as_bytes());
+    data.extend_from_slice(b"\0\0"); // url terminator, empty title
+    offset
+}
+
+/// Build an archive with no clusters from `(namespace, path, redirect target)`
+/// entries. Entries are written in the order given.
+fn archive_with_entries(entries: &[(u8, &str, Option<u32>)], main_page: u32) -> ZimFile {
+    let mut data = vec![0u8; HEADER_SIZE];
+    write_header(&mut data);
+    data[24..28].copy_from_slice(&(entries.len() as u32).to_le_bytes());
+    data[64..68].copy_from_slice(&main_page.to_le_bytes());
+
+    let path_ptr_pos = 88_u64;
+    let cluster_ptr_pos = path_ptr_pos + 8 * entries.len() as u64;
+    data[32..40].copy_from_slice(&path_ptr_pos.to_le_bytes());
+    data[48..56].copy_from_slice(&cluster_ptr_pos.to_le_bytes());
+    pad_to(&mut data, cluster_ptr_pos);
+
+    for (i, &(ns, path, redirect)) in entries.iter().enumerate() {
+        let offset = match redirect {
+            Some(target) => push_redirect_dirent(&mut data, ns, path, target),
+            None => push_content_dirent(&mut data, ns, path, 0, 0),
+        };
+        let slot = path_ptr_pos as usize + 8 * i;
+        data[slot..slot + 8].copy_from_slice(&offset.to_le_bytes());
+    }
+
+    append_checksum(&mut data);
+    ZimFile::parse_bytes(Cursor::new(data)).expect("Parse failed")
+}
+
+/// Entries sorted by `{namespace}/{path}`, as in a real archive.
+const LOOKUP_ENTRIES: &[(u8, &str, Option<u32>)] = &[
+    (b'C', "Dangling", Some(100)), // 0: redirect out of range
+    (b'C', "Loop_a", Some(2)),     // 1: redirect loop with 2
+    (b'C', "Loop_b", Some(1)),     // 2
+    (b'C', "Main_Page", None),     // 3
+    (b'C', "Ray", Some(5)),        // 4: Ray -> Ray_C -> Ray_Charles
+    (b'C', "Ray_C", Some(6)),      // 5
+    (b'C', "Ray_Charles", None),   // 6
+    (b'M', "Title", None),         // 7
+];
+
+#[test]
+fn test_find_entry_index() {
+    let zim = archive_with_entries(LOOKUP_ENTRIES, u32::MAX);
+    assert!(zim.check_integrity(IntegrityCheck::DirentOrder));
+
+    assert_eq!(zim.find_entry_index('C', "Dangling"), Some(0));
+    assert_eq!(zim.find_entry_index('C', "Main_Page"), Some(3));
+    assert_eq!(zim.find_entry_index('C', "Ray"), Some(4));
+    assert_eq!(zim.find_entry_index('C', "Ray_Charles"), Some(6));
+    assert_eq!(zim.find_entry_index('M', "Title"), Some(7));
+}
+
+#[test]
+fn test_find_entry_index_missing_path() {
+    let zim = archive_with_entries(LOOKUP_ENTRIES, u32::MAX);
+
+    assert_eq!(zim.find_entry_index('C', "Nope"), None);
+    assert_eq!(zim.find_entry_index('C', "Ray_Ch"), None);
+    assert_eq!(zim.find_entry_index('C', ""), None);
+    assert_eq!(zim.find_entry_index('C', "main_page"), None);
+}
+
+#[test]
+fn test_find_entry_index_wrong_namespace() {
+    let zim = archive_with_entries(LOOKUP_ENTRIES, u32::MAX);
+
+    assert_eq!(zim.find_entry_index('M', "Main_Page"), None);
+    assert_eq!(zim.find_entry_index('A', "Main_Page"), None);
+    assert_eq!(zim.find_entry_index('C', "Title"), None);
+}
+
+#[test]
+fn test_resolve_redirects() {
+    let zim = archive_with_entries(LOOKUP_ENTRIES, u32::MAX);
+
+    assert_eq!(zim.resolve_redirects(6), Some(6));
+    assert_eq!(zim.resolve_redirects(5), Some(6));
+    assert_eq!(zim.resolve_redirects(4), Some(6));
+}
+
+#[test]
+fn test_resolve_redirects_loop_and_out_of_range() {
+    let zim = archive_with_entries(LOOKUP_ENTRIES, u32::MAX);
+
+    assert_eq!(zim.resolve_redirects(1), None);
+    assert_eq!(zim.resolve_redirects(2), None);
+    assert_eq!(zim.resolve_redirects(0), None);
+    assert_eq!(zim.resolve_redirects(LOOKUP_ENTRIES.len()), None);
+}
+
+#[test]
+fn test_main_entry_index() {
+    assert_eq!(archive_with_entries(LOOKUP_ENTRIES, 3).main_entry_index(), Some(3));
+    // A main page that is a redirect resolves to its target.
+    assert_eq!(archive_with_entries(LOOKUP_ENTRIES, 4).main_entry_index(), Some(6));
+}
+
+#[test]
+fn test_main_entry_index_unset_or_invalid() {
+    assert_eq!(archive_with_entries(LOOKUP_ENTRIES, u32::MAX).main_entry_index(), None);
+    assert_eq!(archive_with_entries(LOOKUP_ENTRIES, 100).main_entry_index(), None);
+    assert_eq!(archive_with_entries(LOOKUP_ENTRIES, 1).main_entry_index(), None);
+}
