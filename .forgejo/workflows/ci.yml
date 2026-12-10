@@ -1,0 +1,38 @@
+on: [push]
+ 
+jobs:
+  test:
+    runs-on: codeberg-small
+    container:
+      image: rust:1-trixie
+    steps:
+      - name: Checkout
+        env:
+          REPO_URL: ${{ forgejo.server_url }}/${{ forgejo.repository }}.git
+          REF: ${{ forgejo.ref }}
+          SHA: ${{ forgejo.sha }}
+        run: |
+          echo "url=$REPO_URL ref=$REF sha=$SHA"
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch --depth=1 --no-tags origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+          echo "Checkout is done!"
+      - name: Build libzim-rs
+        run: |
+          cargo build --verbose --manifest-path libzim-rs/Cargo.toml
+      - name: Test libzim-rs
+        run: |
+          cargo test --verbose --manifest-path libzim-rs/Cargo.toml
+      - name: Build ziminfo
+        run: |
+          cargo build --verbose --manifest-path ziminfo/Cargo.toml
+      - name: Test ziminfo
+        run: |
+          cargo test --verbose --manifest-path ziminfo/Cargo.toml
+      - name: Build zimlocalsrv
+        run: |
+          cargo build --verbose --manifest-path zimlocalsrv/Cargo.toml
+      - name: Test zimlocalsrv
+        run: |
+          cargo test --verbose --manifest-path zimlocalsrv/Cargo.toml
