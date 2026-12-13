@@ -5,6 +5,7 @@ on:
     tags:
       - 'LIB__*'
       - 'ZIMINFO__*'
+      - 'ZIMLOCALSRV__*'
 
 env:
   CARGO_TERM_COLOR: always
@@ -21,8 +22,9 @@ jobs:
           PREFIX="${TAG%%__*}"
           VERSION="${TAG##*__}"
           case "$PREFIX" in
-            LIB)     MANIFEST=libzim-rs/Cargo.toml ;;
-            ZIMINFO) MANIFEST=ziminfo/Cargo.toml ;;
+            LIB)         MANIFEST=libzim-rs/Cargo.toml ;;
+            ZIMINFO)     MANIFEST=ziminfo/Cargo.toml ;;
+            ZIMLOCALSRV) MANIFEST=zimlocalsrv/Cargo.toml ;;
             *) echo "Unknown tag prefix: $PREFIX"; exit 1 ;;
           esac
           echo "manifest=$MANIFEST" >> "$GITHUB_OUTPUT"
